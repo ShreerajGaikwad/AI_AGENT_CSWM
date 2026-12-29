@@ -4,6 +4,7 @@ from openai import OpenAI
 from dotenv import load_dotenv
 import os
 from tools import FUNCTION_NAME_TO_FUNCTION_MAP, TOOLS
+from Utilities.utilities import log
 
 load_dotenv() # by default it will look for a .env file and load the environment variables
 # load_dotenv(.config) # if we want to specify a different file name for the environment variables
@@ -37,8 +38,7 @@ while True:
             "content": user_input
         }
     )
-
-
+    
     # chained tool calling 
     for step in range(MAX_STEPS):  # limit to MAX_STEPS steps to avoid infinite loops
         
@@ -53,11 +53,12 @@ while True:
         if not response_received.tool_calls:
             break
 
+        log(f"Step {step+1}: model requested {len(response_received.tool_calls)} tool calls.")
+
         messages.append(response_received) 
 
         
         for tool_call in response_received.tool_calls:
-            
             function_name = tool_call.function.name
             function_args = {}
 
@@ -65,10 +66,13 @@ while True:
                 function_args = json.loads(
                     tool_call.function.arguments or "{}"
                  )
+                log(f"🔧{function_name}({function_args})")
                 fn = FUNCTION_NAME_TO_FUNCTION_MAP.get(function_name)
                 result = fn(**function_args)
             except Exception as e:
                 result = f"Error executing tool '{function_name}': {e}"
+
+            log(f"  {result}")
 
             messages.append({ 
                 "role": "tool",
@@ -91,7 +95,7 @@ while True:
         "content": response_received.content
     }) 
  
-    print ("Assistant: " + response_received.content)
+    print ("Assistant: " + (response_received.content or ""))
     # print("Role: " + response.choices[0].message.role)  # prints assistant
 
 
@@ -161,4 +165,82 @@ Below is an example of the messages list after a few interactions with the assis
     }
 ]
 
+"""
+
+
+"""
+Below is an example of the messages list after a few interactions with the assistant when 
+get_weather tool fails on the first attempt and succeeds on the second attempt:
+
+[
+    {
+        "role": "system",
+        "content": "Act like a humble agent and respond always in 20 words or less."
+    },
+    {
+        "role": "user",
+        "content": "What is the weather at my current location?"
+    },
+    {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+            {
+                "id": "call_001",
+                "type": "function",
+                "function": {
+                    "name": "get_current_location",
+                    "arguments": "{}"
+                }
+            }
+        ]
+    },
+    {
+        "role": "tool",
+        "tool_call_id": "call_001",
+        "content": "Ahmedabad"
+    },
+    {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+            {
+                "id": "call_002",
+                "type": "function",
+                "function": {
+                    "name": "get_weather",
+                    "arguments": "{\"city\": \"Ahmedabad\"}"
+                }
+            }
+        ]
+    },
+    {
+        "role": "tool",
+        "tool_call_id": "call_002",
+        "content": "Error executing tool 'get_weather': Connection timeout"
+    },
+    {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+            {
+                "id": "call_003",
+                "type": "function",
+                "function": {
+                    "name": "get_weather",
+                    "arguments": "{\"city\": \"Ahmedabad\"}"
+                }
+            }
+        ]
+    },
+    {
+        "role": "tool",
+        "tool_call_id": "call_003",
+        "content": "22°C, Sunny"
+    },
+    {
+        "role": "assistant",
+        "content": "It is currently 22°C and sunny in Ahmedabad."
+    }
+]
 """
